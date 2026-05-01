@@ -167,6 +167,9 @@ fn generate_channel_config_if_needed(target_family: &str, target_os: &str) {
         .status()
         .is_err()
     {
+        write_fallback_channel_configs().unwrap_or_else(|err| {
+            panic!("Failed to write fallback channel configs: {err}")
+        });
         return;
     }
 
@@ -211,6 +214,52 @@ fn generate_channel_config_if_needed(target_family: &str, target_os: &str) {
             panic!("Failed to write config to {}: {err}", config_path.display())
         });
     }
+}
+
+fn write_fallback_channel_configs() -> Result<()> {
+    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR must be set"));
+
+    for channel in ["local", "dev", "stable", "preview"] {
+        let config_path = out_dir.join(format!("{channel}_config.json"));
+        fs::write(&config_path, fallback_channel_config_json(channel))?;
+    }
+
+    Ok(())
+}
+
+fn fallback_channel_config_json(channel: &str) -> String {
+    let (bundle_name, logfile_name) = match channel {
+        "local" => ("Warp", "warp.log"),
+        "dev" => ("WarpDev", "warp-dev.log"),
+        "stable" => ("Warp", "warp.log"),
+        "preview" => ("WarpPreview", "warp-preview.log"),
+        other => panic!("Unknown fallback channel: {other}"),
+    };
+
+    format!(
+        concat!(
+            "{{",
+            "\"app_id\":{{\"qualifier\":\"dev\",\"organization\":\"warp\",\"application\":\"{bundle_name}\"}},",
+            "\"logfile_name\":\"{logfile_name}\",",
+            "\"server_config\":{{",
+            "\"server_root_url\":\"https://app.warp.dev\",",
+            "\"rtc_server_url\":\"wss://rtc.app.warp.dev/graphql/v2\",",
+            "\"session_sharing_server_url\":\"wss://sessions.app.warp.dev\",",
+            "\"firebase_auth_api_key\":\"AIzaSyBdy3O3S9hrdayLJxJ7mriBR4qgUaUygAs\"",
+            "}},",
+            "\"oz_config\":{{",
+            "\"oz_root_url\":\"https://oz.warp.dev\",",
+            "\"workload_audience_url\":null",
+            "}},",
+            "\"telemetry_config\":null,",
+            "\"autoupdate_config\":null,",
+            "\"crash_reporting_config\":null,",
+            "\"mcp_static_config\":null",
+            "}}"
+        ),
+        bundle_name = bundle_name,
+        logfile_name = logfile_name,
+    )
 }
 
 fn get_build_profile_name() -> String {
