@@ -14,6 +14,7 @@ pub use r#impl::generate_multi_agent_output;
 
 use futures_lite::Stream;
 use serde::Serialize;
+use settings::Setting;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
