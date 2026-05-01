@@ -6273,6 +6273,7 @@ impl SettingsWidget for CloudAgentComputerUseWidget {
 
 struct ApiKeysWidget {
     openai_api_key_editor: ViewHandle<EditorView>,
+    openai_base_url_editor: ViewHandle<EditorView>,
     anthropic_api_key_editor: ViewHandle<EditorView>,
     google_api_key_editor: ViewHandle<EditorView>,
 
@@ -6289,6 +6290,7 @@ impl ApiKeysWidget {
 
         let ApiKeys {
             openai: openai_key,
+            openai_base_url,
             anthropic: anthropic_key,
             google: google_key,
             ..
@@ -6297,11 +6299,11 @@ impl ApiKeysWidget {
         // A helper macro to create and configure an API key editor.  This avoids a lot
         // of code duplication and ensures consistency between the editors.
         macro_rules! create_api_key_editor {
-            ($editor:ident, $key:ident, $set_func:ident, $placeholder:literal) => {
+            ($editor:ident, $key:ident, $set_func:ident, $placeholder:literal, $is_password:expr) => {
                 let $editor = ctx.add_typed_action_view(move |ctx| {
                     let appearance = Appearance::handle(ctx).as_ref(ctx);
                     let options = SingleLineEditorOptions {
-                        is_password: true,
+                        is_password: $is_password,
                         text: TextOptions {
                             font_size_override: Some(appearance.ui_font_size()),
                             font_family_override: Some(appearance.monospace_font_family()),
@@ -6365,22 +6367,32 @@ impl ApiKeysWidget {
             };
         }
 
-        create_api_key_editor!(openai_api_key_editor, openai_key, set_openai_key, "sk-...");
+        create_api_key_editor!(openai_api_key_editor, openai_key, set_openai_key, "sk-...", true);
+        create_api_key_editor!(
+            openai_base_url_editor,
+            openai_base_url,
+            set_openai_base_url,
+            "https://api.openai.com/v1",
+            false
+        );
         create_api_key_editor!(
             anthropic_api_key_editor,
             anthropic_key,
             set_anthropic_key,
-            "sk-ant-..."
+            "sk-ant-...",
+            true
         );
         create_api_key_editor!(
             google_api_key_editor,
             google_key,
             set_google_key,
-            "AIzaSy..."
+            "AIzaSy...",
+            true
         );
 
         Self {
             openai_api_key_editor,
+            openai_base_url_editor,
             anthropic_api_key_editor,
             google_api_key_editor,
 
@@ -6404,7 +6416,7 @@ impl ApiKeysWidget {
             .with_child(
                 Container::new(
                     render_ai_setting_description(
-                        "Use your own API keys from model providers for the Warp Agent to use. API keys are stored locally and never synced to the cloud. Using auto models or models from providers you have not provided API keys for will consume Warp credits.",
+                        "Use your own API keys from model providers for the Warp Agent to use. API keys are stored locally and never synced to the cloud. OpenAI BYO keys may optionally specify a custom base URL; leaving it empty uses the default endpoint. Settings file values take precedence when both are set. Using auto models or models from providers you have not provided API keys for will consume Warp credits.",
                         is_enabled,
                         app,
                     ))
@@ -6455,6 +6467,13 @@ impl ApiKeysWidget {
             appearance,
             "OpenAI API Key",
             self.openai_api_key_editor.clone(),
+            is_enabled,
+            app,
+        ));
+        column.add_child(render_api_key_input(
+            appearance,
+            "OpenAI Base URL",
+            self.openai_base_url_editor.clone(),
             is_enabled,
             app,
         ));
@@ -6568,7 +6587,7 @@ impl SettingsWidget for ApiKeysWidget {
     type View = AISettingsPageView;
 
     fn search_terms(&self) -> &str {
-        "api keys bring your own byo openai anthropic google claude gemini gpt"
+        "api keys bring your own byo openai openai base url endpoint anthropic google claude gemini gpt"
     }
 
     fn render(

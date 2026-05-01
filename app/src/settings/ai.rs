@@ -1204,6 +1204,16 @@ define_settings_group!(AISettings, settings: [
         description: "Whether Warp credits can be used even when providing your own API key.",
     }
 
+    openai_base_url_for_byok: OpenAIBaseUrlForByok {
+        type: Option<String>,
+        default: None,
+        supported_platforms: SupportedPlatforms::ALL,
+        sync_to_cloud: SyncToCloud::Never,
+        private: false,
+        toml_path: "cloud_platform.third_party_api_keys.openai_base_url",
+        description: "Custom base URL for OpenAI-compatible requests made with your own OpenAI API key. Leave unset to use the default endpoint.",
+    }
+
     should_render_use_agent_footer_for_user_commands: ShouldRenderUseAgentToolbarForUserCommands {
         type: bool,
         default: true,

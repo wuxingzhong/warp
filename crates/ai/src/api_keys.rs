@@ -21,6 +21,7 @@ pub struct ApiKeys {
     pub google: Option<String>,
     pub anthropic: Option<String>,
     pub openai: Option<String>,
+    pub openai_base_url: Option<String>,
     pub open_router: Option<String>,
 }
 
@@ -87,6 +88,12 @@ impl ApiKeyManager {
         self.write_keys_to_secure_storage(ctx);
     }
 
+    pub fn set_openai_base_url(&mut self, base_url: Option<String>, ctx: &mut ModelContext<Self>) {
+        self.keys.openai_base_url = base_url;
+        ctx.emit(ApiKeyManagerEvent::KeysUpdated);
+        self.write_keys_to_secure_storage(ctx);
+    }
+
     pub fn set_open_router_key(&mut self, key: Option<String>, ctx: &mut ModelContext<Self>) {
         self.keys.open_router = key;
         ctx.emit(ApiKeyManagerEvent::KeysUpdated);
@@ -121,6 +128,7 @@ impl ApiKeyManager {
         &self,
         include_byo_keys: bool,
         include_aws_bedrock_credentials: bool,
+        openai_base_url_override: Option<String>,
     ) -> Option<api::request::settings::ApiKeys> {
         let anthropic = include_byo_keys
             .then(|| self.keys.anthropic.clone())
@@ -129,6 +137,12 @@ impl ApiKeyManager {
         let openai = include_byo_keys
             .then(|| self.keys.openai.clone())
             .flatten()
+            .unwrap_or_default();
+        let openai_base_url = openai_base_url_override.or_else(|| self.keys.openai_base_url.clone());
+        let openai_base_url = include_byo_keys
+            .then_some(openai_base_url)
+            .flatten()
+            .filter(|base_url| !openai.is_empty() && !base_url.trim().is_empty())
             .unwrap_or_default();
         let google = include_byo_keys
             .then(|| self.keys.google.clone())
@@ -165,6 +179,7 @@ impl ApiKeyManager {
             Some(api::request::settings::ApiKeys {
                 anthropic,
                 openai,
+                openai_base_url,
                 google,
                 open_router,
                 allow_use_of_warp_credits: false,
@@ -217,3 +232,60 @@ impl Entity for ApiKeyManager {
 }
 
 impl SingletonEntity for ApiKeyManager {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manager_with_keys(keys: ApiKeys) -> ApiKeyManager {
+        ApiKeyManager {
+            keys,
+            aws_credentials_state: AwsCredentialsState::Missing,
+            aws_credentials_refresh_strategy: AwsCredentialsRefreshStrategy::default(),
+        }
+    }
+
+    #[test]
+    fn api_keys_for_request_includes_openai_base_url() {
+        let manager = manager_with_keys(ApiKeys {
+            openai: Some("sk-test".to_string()),
+            ..Default::default()
+        });
+
+        let api_keys = manager
+            .api_keys_for_request(true, false, Some("http://localhost:11434/v1".to_string()))
+            .unwrap();
+
+        assert_eq!(api_keys.openai, "sk-test");
+        assert_eq!(api_keys.openai_base_url, "http://localhost:11434/v1");
+    }
+
+    #[test]
+    fn api_keys_for_request_ignores_empty_openai_base_url() {
+        let manager = manager_with_keys(ApiKeys {
+            openai: Some("sk-test".to_string()),
+            ..Default::default()
+        });
+
+        let api_keys = manager
+            .api_keys_for_request(true, false, Some(String::new()))
+            .unwrap();
+
+        assert_eq!(api_keys.openai, "sk-test");
+        assert!(api_keys.openai_base_url.is_empty());
+    }
+
+    #[test]
+    fn api_keys_for_request_falls_back_to_stored_openai_base_url() {
+        let manager = manager_with_keys(ApiKeys {
+            openai: Some("sk-test".to_string()),
+            openai_base_url: Some("http://localhost:11434/v1".to_string()),
+            ..Default::default()
+        });
+
+        let api_keys = manager.api_keys_for_request(true, false, None).unwrap();
+
+        assert_eq!(api_keys.openai, "sk-test");
+        assert_eq!(api_keys.openai_base_url, "http://localhost:11434/v1");
+    }
+}
