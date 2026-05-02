@@ -186,7 +186,11 @@ jobs:
       - name: Build ${{ matrix.arch }} bundle
         id: bundle_app
         run: |
-          script/bundle --read-passwords-from-env --channel $CHANNEL --arch ${{ matrix.arch }} --dmg-name-suffix "${{ matrix.dmg_name_suffix }}"
+          BUNDLE_ARGS=(--read-passwords-from-env --channel "$CHANNEL" --arch "${{ matrix.arch }}" --dmg-name-suffix "${{ matrix.dmg_name_suffix }}")
+          if [[ "${{ needs.prepare_release.outputs.should_publish }}" != "true" ]]; then
+            BUNDLE_ARGS+=(--nosign)
+          fi
+          script/bundle "${BUNDLE_ARGS[@]}"
         shell: bash
         env:
           CHANNEL: ${{ steps.get-config.outputs.channel }}
@@ -320,7 +324,11 @@ jobs:
       - name: Bundle universal app
         id: bundle_app
         run: |
-          script/bundle --skip-build --read-passwords-from-env --channel $CHANNEL
+          BUNDLE_ARGS=(--skip-build --read-passwords-from-env --channel "$CHANNEL")
+          if [[ "${{ needs.prepare_release.outputs.should_publish }}" != "true" ]]; then
+            BUNDLE_ARGS+=(--nosign)
+          fi
+          script/bundle "${BUNDLE_ARGS[@]}"
         shell: bash
         env:
           CHANNEL: ${{ steps.get-config.outputs.channel }}
@@ -447,7 +455,11 @@ jobs:
       - name: Build ${{ matrix.arch }} binary
         id: bundle_cli
         run: |
-          script/bundle --read-passwords-from-env --channel $CHANNEL --arch ${{ matrix.arch }} --artifact cli
+          BUNDLE_ARGS=(--read-passwords-from-env --channel "$CHANNEL" --arch "${{ matrix.arch }}" --artifact cli)
+          if [[ "${{ needs.prepare_release.outputs.should_publish }}" != "true" ]]; then
+            BUNDLE_ARGS+=(--nosign)
+          fi
+          script/bundle "${BUNDLE_ARGS[@]}"
         shell: bash
         env:
           CHANNEL: ${{ steps.get-config.outputs.channel }}
